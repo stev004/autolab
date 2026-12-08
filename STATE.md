@@ -31,10 +31,7 @@ Updated: 2026-12-08
 
 ## Next
 1. Later stage 7 work: a model-backed agent (local model, or an API if affordable) behind `ResearchAgent`, an MCP server, and literature retrieval.
-2. Housekeeping:
-   - delete merged local branches (`stage6-*`, `stage7-agents`, `culture-contract-v2`);
-   - remove the audit worktree `.claude/worktrees/audit-fixes-5358f2`, which is on branch `claude/audit-fixes-5358f2` at `176cebc`, already on `main`.
-3. Audit follow-ups, not scheduled (Steven decides; see the 2026-11-16 log entry): resume skips telemetry for late wake-ups, so the energy end point is lost after an outage (`runner.py` `_hold`); a writer lock for assay campaigns; controller timeouts configurable per campaign; the `service.py` god-method refactor; CLI coverage (56 %).
+2. Audit follow-ups, not scheduled (Steven decides; see the 2026-11-16 log entry): resume skips telemetry for late wake-ups, so the energy end point is lost after an outage (`runner.py` `_hold`); a writer lock for assay campaigns; controller timeouts configurable per campaign; the `service.py` god-method refactor; CLI coverage (56 %).
 
 ## Blockers
 - None.
