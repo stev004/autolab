@@ -341,13 +341,13 @@ Culture campaigns use the shared `optimization` block (`random`, `grid`, `bayesi
   cannot exceed it. The run-time policy ∩ device range check then covers every
   level. Without `grid_levels`, the grid is every resolution step, which is usually
   far over `maximum_grid_size`.
-- **Seeds.** `bayesian` builds a fresh Optuna sampler per trial, seeded with
-  `campaign seed + suggestion index`, so a resume is exact. As a result,
-  campaigns with adjacent seeds share almost the same start-up points: trial *i*
-  of seed *s* uses the same sampler seed as trial *i − 1* of seed *s + 1*. For
-  independent repeats, space seeds at least `max_experiments` apart. `random`
-  hashes the seed, strategy and index, so its adjacent seeds are independent.
-  `grid` ignores the seed.
+- **Seeds.** `bayesian` builds a fresh Optuna sampler per trial, seeded with a
+  SHA-256 hash of `(campaign seed, suggestion index)` (scheme `sha256-v1`, since
+  `176cebc`), so a resume is exact and adjacent campaign seeds are independent.
+  The earlier scheme, `seed + index`, made seed *s + 1* replay seed *s*'s start-up
+  design shifted by one trial. A campaign checkpointed before the change keeps
+  that scheme when resumed (`sampler_seed_scheme` in the checkpoint). `random`
+  hashes the seed, strategy and index. `grid` ignores the seed.
 - **Sampler.** `bayesian` uses Optuna's GP sampler only when PyTorch can be
   imported, and constrained multivariate TPE otherwise. Pass `prefer_gp=False` to
   pin TPE across environments.

@@ -1,11 +1,11 @@
 # AutoLab — state
 
-Updated: 2026-11-15
+Updated: 2026-12-08
 
 ## Stage
 - Done: V0 (simulated assay loop), Stage 2 / v0.5 (human-in-the-loop, sensors, hardening), Stage 6 (biological culture, simulation and contract tests), culture contract v2.
 - Stage 7 (research agents): first slice done. Stage 8: first slice (parallel reactor batches) done. Not started: Stages 3, 4, 5.
-- `main` = `ff37914` (pushed to GitHub `stev004/autolab`; Stage 8 code is `16636dc`). 363 tests pass locally (1 skipped: wheel test); ruff and pyright clean. GitHub CI on `ff37914`: check `gh run list --branch main --limit 1`.
+- `main` = `176cebc` (pushed to GitHub `stev004/autolab`; GitHub CI passed, run 44458063494). 399 tests pass locally (1 skipped: wheel test).
 
 ## Current
 - Culture campaigns (`autolab culture create/run/report/reconcile/flag-contamination`):
@@ -21,15 +21,20 @@ Updated: 2026-11-15
   - results are told before the next round; an execution failure pauses only after the round ends;
   - per-experiment journal and resume, with Optuna replay by round (TPE `constant_liar` for k > 1);
   - `culture report` → `batching` gives round, slot and group per experiment and the actual random start-up (9 at k = 3, startup 8). See `docs/culture.md` → Parallel reactor batches.
+- Safety hardening from the 2026-11-16 audit (`e0bb8d9`…`176cebc`):
+  - a fault-isolated, bounded safe-state sweep with controller timeouts;
+  - a single-writer lock per culture campaign;
+  - SQLite `synchronous=FULL`, so the pre-send setpoint record survives power loss;
+  - monotonic `WallClock` elapsed time;
+  - Optuna sampler seeds hashed from (seed, index), so adjacent seeds are independent.
 - Thresholds and the simulated biology are illustrative and unvalidated. No real hardware has been driven.
 
 ## Next
-1. **algae-sim batch arm.** Owner: the algae-sim session, which moves next (told `ff37914`). It:
-   - re-pins AutoLab and runs a regression check;
-   - enlarges its reactor bank to 9;
-   - adds a batch arm to its benchmark (k = 3 against sequential, 18 experiments), stating the extra random start-up trial.
+1. **Steven to review** the `176cebc` change to `tests/e2e/test_optimization_benchmark.py`. The "TPE wins at least one paired run" clause was removed: over 10 paired seeds TPE beat random 8/10 with the old seed scheme but 3/10 with the new one. The mean guard stays. Keep it removed, or ask for a better-founded benchmark check.
 2. Later stage 7 work: a model-backed agent (local model, or an API if affordable) behind `ResearchAgent`, an MCP server, and literature retrieval.
-3. Housekeeping: delete merged local branches (`stage6-*`, `stage7-agents`, `culture-contract-v2`).
+3. Housekeeping:
+   - delete merged local branches (`stage6-*`, `stage7-agents`, `culture-contract-v2`);
+   - remove the audit worktree `.claude/worktrees/audit-fixes-5358f2`, which is on branch `claude/audit-fixes-5358f2` at `176cebc`, already on `main`.
 
 ## Blockers
 - None.
@@ -37,8 +42,11 @@ Updated: 2026-11-15
 ## Integrations
 - **algae-sim** (`~/Documents/algae-sim`, GitHub-pinned dependency):
   - provides the `algae-sim-reactor` controller (`autonomous_lab.culture_controllers` entry point; integrated OD750 probe; `is_simulated=True`);
-  - on contract v2 since algae-sim `fe01b0c`; pins AutoLab `26bfc8b` (checked in algae-sim `pyproject.toml`);
-  - optimiser benchmark done (algae-sim `docs/benchmark.md`; 18 experiments × 3 replicates, 30 paired runs, seeds 1000 apart). AutoLab's TPE beat random search by +2.9 % hypervolume (better in 22/30, p < 0.001; no gain in best OD750) and the grid by +13.5 %. Simulator only;
+  - on contract v2 since algae-sim `fe01b0c`; pins AutoLab `176cebc` (checked in algae-sim `pyproject.toml`, 2026-12-08);
+  - optimiser benchmark (algae-sim `docs/benchmark.md`, rerun after the seed change): 18 experiments × 3 replicates, 30 paired runs.
+    - TPE beat random search by +2.4 % hypervolume (24/30). Counting only cultures above OD 0.8 it is +1.6 %, not significant. No gain in best OD. It clearly beats the grid.
+    - Batch arm (stage 8): k = 3 on 9 reactors needs 6 rounds instead of 18, within −1.0 % to +1.6 % of one at a time at equal experiments.
+    - Simulator only;
   - per algae-sim's report (2026-11-11; not re-run from AutoLab), `configs/culture-algae-sim.yaml` (20 experiments × 3 reactors; temperature, light, pH; final_od750, energy_kwh, co2_g) runs to completion, and QC failures match its injected faults (control:temperature, growth_plausible, ph_low_trip with control:ph);
   - agreed v2 device facts: temperature 20–36 °C (heating only) with a 39 °C trip; light 0–500; pH 6.0–9.0 at 0.05 with trips at 5.5 and 9.8; resources energy (kWh) and co2 (g); safe state closes the CO2 valve.
 

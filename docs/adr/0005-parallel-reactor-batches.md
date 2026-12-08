@@ -122,6 +122,9 @@ wrappers. Neither requires an adapter change.
 
 - The per-trial sampler seed is unchanged: `campaign seed + suggestion_index`. The
   advice to space seeds ≥ `max_experiments` apart still applies.
+  *Superseded by `176cebc` (2026-11-16): the sampler seed is now a SHA-256 hash of
+  `(seed, index)`, so adjacent seeds are independent. Batching doesn't change
+  it.*
 - **The start-up phase lengthens to a round boundary.** TPE and GP use random
   start-up until `startup_experiments` trials are *complete* at ask time. With
   k = 3 and `startup_experiments: 8`, rounds 0–2 (9 proposals) are random, not 8.

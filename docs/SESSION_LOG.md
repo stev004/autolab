@@ -2,6 +2,68 @@
 
 Newest first. Each entry: decisions · changes (commits) · open threads with resume points · user actions.
 
+## 2026-11-15 — Stage 8 first slice: parallel reactor batches (ADR 0005)
+
+Logged 2026-12-08 12:37 GMT. Agent-built. Directed by the algae-sim session
+("Algae-sim repo assessment"), which approved ADR 0005 under Steven's delegation.
+Steven confirmed the merge and push directly in this session.
+
+**Decisions**
+- Steven, via algae-sim: start Stage 8's first slice ("yeah kick of stage 8's first
+  slice"), scoped to STATE Next 1 only.
+- ADR 0005 was approved by the algae-sim session, with two additions: verify
+  constant liar with multi-objective and constraints, and report round, slot and
+  the effective start-up count.
+- Steven: "Yes, merge and push". Merges and pushes stay confirmed by Steven
+  directly, not relayed through another session.
+- Groups are derived from `reactor_ids` (equal consecutive chunks). Slot j always
+  runs on group j; the algae-sim session accepted this for the simulator.
+
+**Changes (on `main`, pushed)**
+- `79ad855` STATE: optimiser benchmark done.
+- `6db1091` ADR 0005 design note.
+- `16636dc` the code:
+  - `optimization.batch_size`;
+  - `culture/batch.py` (SerialController, SharedSensor, LockstepClock) and
+    `SteppedClock.advance_to`;
+  - `CultureCampaignService` rounds: atomic proposal persistence, concurrent
+    members, the execution-failure pause deferred to the end of the round,
+    concurrent recovery of the final round;
+  - `OptunaStrategy`: TPE `constant_liar` for k > 1, round-aware replay,
+    `reconcile_pending_batch`;
+  - `culture report` → `batching`;
+  - 13 new tests.
+- `ff37914` README release line; `796aed3` STATE and ADR record the merge. CI
+  passed on both.
+- A foreign local commit, `1ad8af2` (README wording, author stev004, not from this
+  session), was on `main` at merge time. The branch was rebased onto it, so
+  `e20837a` became `16636dc`.
+
+**Findings**
+- Optuna 4.9: `_split_trials` puts RUNNING trials in the "above" set before the
+  feasibility split. So constant liar is safe with several objectives and with
+  `constraints_func`.
+- With k = 3 and startup 8, 9 proposals are random (start-up counts *completed*
+  trials at ask time).
+
+**Later, not from this session (recorded at this closeout from git and algae-sim)**
+- The 2026-11-16 audit session made 8 commits, `e0bb8d9`…`176cebc`, and wrote no
+  log entry. They include hashed Optuna sampler seeds (`176cebc`), which
+  supersede the `seed + index` facts in this session's 2026-11-13 entry and in
+  ADR 0005. This closeout updated `docs/culture.md` → Optimiser settings and
+  added a superseded note to the ADR.
+- algae-sim pins `176cebc`. Its batch arm is done: 6 rounds instead of 18, within
+  −1.0 % to +1.6 % of one at a time.
+
+**Open threads (resume points)**
+- `STATE.md` → Next 1: Steven reviews the removed benchmark-test clause in
+  `176cebc`.
+- Housekeeping: the merged branches and the audit worktree (`STATE.md` → Next 3).
+
+**User actions**
+- Review the `176cebc` change to `tests/e2e/test_optimization_benchmark.py`
+  (`git show 176cebc -- tests/e2e/test_optimization_benchmark.py`).
+
 ## 2026-11-13 — grid_levels for the algae-sim optimiser benchmark; README authorship line
 
 Logged 2026-11-15 04:21 GMT. Agent-built and Steven-reviewed. It was directed by the
