@@ -135,8 +135,51 @@ check up front.
   setpoint must lie inside both the policy and the device range. A heater-only
   device that cannot go below 20 °C refuses a campaign searching 18–34 °C before it
   runs any experiment, instead of rejecting proposals one by one.
-- **Resources become metrics.** `energy` becomes `energy_kwh` and `co2` becomes
-  `co2_g`. Both are device-attested and objectives typically minimise them.
+- **Resources become metrics.** By default `energy` becomes `energy_kwh` and `co2`
+  becomes `co2_g`. A controller can declare more, or override these, in its
+  manifest's `resource_metrics` (see below). All are device-attested use over the
+  hold, and objectives minimise them.
+
+### Controller-declared resource metrics
+
+A device whose consumption counters are not energy or CO2, for example a liquid
+handler dosing nutrients into a plate, says what each counter becomes:
+
+```python
+CultureControllerCapabilities(
+    ...,
+    resources=frozenset({"energy", "nitrate", "phosphate"}),
+    resource_metrics={
+        "nitrate": {"metric": "nitrate_mg", "unit": "milligram"},
+        "phosphate": {"metric": "phosphate_mg", "unit": "milligram"},
+    },
+)
+```
+
+- **Mapping.** A `resource_metrics` entry wins. Otherwise `energy` and `co2` get
+  their defaults (`RESOURCE_METRICS`). Any other counter is recorded in telemetry
+  but produces no metric, as before.
+- **Manifest rules.** Every `resource_metrics` key must also be in `resources`.
+  Metric names are lower-case identifiers. No resource may produce `final_od750`,
+  and no two resources may produce the same metric. A name that is already a known
+  metric (for example `energy_kwh`) must use that metric's unit. The unit must be a
+  valid unit. Telemetry may report the counter in any unit of the same dimension
+  (grams for a milligram metric, say); analysis converts it.
+- **Compatibility.** `resource_metrics` is optional and is left out of the
+  serialised manifest when empty. A manifest that does not use it hashes exactly as
+  before, so existing receipts, evidence and resumed runs are unaffected.
+- **Campaign config.** An objective, performance constraint or success criterion
+  may name a device metric. At load it must be a valid name, minimised (objective)
+  or capped with `lte` (constraint), in any valid unit. Assay metrics such as
+  `cost_per_test` are refused, because a culture does not produce them.
+- **Checked against the device.** When the campaign runs, before any experiment,
+  every metric it names must be one the live controller produces (`final_od750` plus
+  its mapped resources), in the same unit. Otherwise the run is refused with, for
+  example: `metric 'nitrate_mg' is not produced by controller 'ctrl-1' (it produces
+  ['energy_kwh', 'final_od750']; declare a resource metric in the controller's
+  resource_metrics to add one)`. This also catches a standard metric the device
+  lacks, such as `co2_g` on a device without a `co2` counter. Before this check,
+  such a campaign failed only after its first experiment.
 
 pH is **not** an independent knob. In a photobioreactor the device doses CO2 to hold
 a pH setpoint: CO2 can only lower pH, and photosynthetic carbon uptake raises it. So
@@ -297,7 +340,7 @@ on the assay path.
 | Dispatch header and the run journal | `execution_runs`, `action_events` |
 | Each OD reading, with reactor, replicate, sensor, calibration hash and plan entry | `measurements` |
 | Culture QC per replicate | `qc_runs` |
-| `final_od750`, `energy_kwh` (mean, with SD, SE, n and per-replicate values) | `derived_metrics`, `experiment_results` |
+| `final_od750` and each resource metric, e.g. `energy_kwh` (mean, with SD, SE, n and per-replicate values) | `derived_metrics`, `experiment_results` |
 | Optimiser observation (outbox) | `optimizer_observations` |
 | Operator reconciliations and contamination flags | `audit_events` |
 | The complete run record (all series, reconciliations, transitions) | a content-addressed JSON artifact, registered in `artifacts` with its SHA-256 |

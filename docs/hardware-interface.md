@@ -76,7 +76,10 @@ the first plug-in that changes the physical world.
 
 - **Manifest.** It publishes a hashable manifest of reactors, **named controlled
   variables** (unit, range, resolution, tracked), protection limits, consumption
-  resources and its maximum hold.
+  resources and its maximum hold. For a counter other than `energy` or `co2` it
+  declares the metric and unit it becomes in `resource_metrics`, for example
+  `{"nitrate": {"metric": "nitrate_mg", "unit": "milligram"}}`. Campaigns can then
+  optimise it. See [culture](culture.md#controller-declared-resource-metrics).
 - **Setpoints.** A setpoint command names exactly the device's variables. The device
   rejects unknown or missing ones, and acknowledges with the values it actually
   applied.

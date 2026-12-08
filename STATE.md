@@ -27,11 +27,16 @@ Updated: 2026-12-08
   - SQLite `synchronous=FULL`, so the pre-send setpoint record survives power loss;
   - monotonic `WallClock` elapsed time;
   - Optuna sampler seeds hashed from (seed, index), so adjacent seeds are independent.
+- Controller-declared resource metrics (branch `controller-resources`, not merged or pushed; awaits Steven's review):
+  - a controller maps any consumption counter to a metric and unit via the manifest's optional `resource_metrics` (e.g. `nitrate` -> `nitrate_mg`, milligram);
+  - campaigns can then minimise or cap it, and `culture run` refuses, before any experiment, a metric the live controller does not produce;
+  - manifests without it hash as before. See `docs/culture.md` -> Controller-declared resource metrics.
 - Thresholds and the simulated biology are illustrative and unvalidated. No real hardware has been driven.
 
 ## Next
 1. Later stage 7 work: a model-backed agent (local model, or an API if affordable) behind `ResearchAgent`, an MCP server, and literature retrieval.
-2. Audit follow-ups, not scheduled (Steven decides; see the 2026-11-16 log entry): resume skips telemetry for late wake-ups, so the energy end point is lost after an outage (`runner.py` `_hold`); a writer lock for assay campaigns; controller timeouts configurable per campaign; the `service.py` god-method refactor; CLI coverage (56 %).
+2. Culture follow-ups from the plate screen, not scheduled: an adapter-supplied per-replicate layout (well position) in replicate evidence; an optional inoculation (t = 0) reading in `build_sampling_plan`.
+3. Audit follow-ups, not scheduled (Steven decides; see the 2026-11-16 log entry): resume skips telemetry for late wake-ups, so the energy end point is lost after an outage (`runner.py` `_hold`); a writer lock for assay campaigns; controller timeouts configurable per campaign; the `service.py` god-method refactor; CLI coverage (56 %).
 
 ## Blockers
 - None.
@@ -45,6 +50,7 @@ Updated: 2026-12-08
     - Batch arm (stage 8): k = 3 on 9 reactors needs 6 rounds instead of 18, within −1.0 % to +1.6 % of one at a time at equal experiments.
     - Simulator only;
   - per algae-sim's report (2026-11-11; not re-run from AutoLab), `configs/culture-algae-sim.yaml` (20 experiments × 3 reactors; temperature, light, pH; final_od750, energy_kwh, co2_g) runs to completion, and QC failures match its injected faults (control:temperature, growth_plausible, ph_low_trip with control:ph);
+  - algae-sim's 96-well medium screen (wells as reactors, nitrate/phosphate cost objectives) needs `controller-resources`: once merged, it repins and declares `resource_metrics` in `algae_sim/autolab/_convert.py`;
   - agreed v2 device facts: temperature 20–36 °C (heating only) with a 39 °C trip; light 0–500; pH 6.0–9.0 at 0.05 with trips at 5.5 and 9.8; resources energy (kWh) and co2 (g); safe state closes the CO2 valve.
 
   Decision record: `docs/adr/0004-culture-controlled-variables.md`.
