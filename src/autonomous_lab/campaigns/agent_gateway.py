@@ -31,7 +31,11 @@ from autonomous_lab.agents import (
     ObjectiveHint,
 )
 from autonomous_lab.campaigns.config import CampaignConfig, ObjectiveConfig, ValidationPolicyConfig
-from autonomous_lab.campaigns.culture_config import CULTURE_METRICS, CultureCampaignConfig
+from autonomous_lab.campaigns.culture_config import (
+    CULTURE_METRICS,
+    CultureCampaignConfig,
+    CultureObjectiveConfig,
+)
 from autonomous_lab.campaigns.culture_service import CONTAMINATION_EVENT
 from autonomous_lab.campaigns.lifecycle import campaign_status
 from autonomous_lab.campaigns.loader import ConfigurationLoadError, validate_campaign_document
@@ -199,9 +203,11 @@ def build_digest(storage: Storage, campaign_id: UUID) -> EvidenceDigest:
         state = campaign.state
         uow.commit()
 
-    objective = ObjectiveConfig.model_validate(config_json["objective"], strict=False)
-    status = campaign_status(storage, campaign_id, objective)
     experiment_type = "culture" if config_json.get("experiment_type") == "culture" else "assay"
+    # A culture objective may name metrics its controller declared (e.g. nitrate_mg).
+    objective_type = CultureObjectiveConfig if experiment_type == "culture" else ObjectiveConfig
+    objective = objective_type.model_validate(config_json["objective"], strict=False)
+    status = campaign_status(storage, campaign_id, objective)
     digests = tuple(
         ExperimentDigest(
             ordinal=ordinal,

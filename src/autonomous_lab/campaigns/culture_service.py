@@ -38,7 +38,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy import select
 
-from autonomous_lab.campaigns.culture_config import CultureCampaignConfig
+from autonomous_lab.campaigns.culture_config import CultureCampaignConfig, objective_metric_problems
 from autonomous_lab.campaigns.lifecycle import (
     CampaignExecutionError,
     CampaignLedger,
@@ -574,6 +574,7 @@ class CultureCampaignService:
         if missing:
             raise CampaignExecutionError(f"controller has no reactors {missing}")
         problems = campaign_range_problems(config, self.policy, manifest)
+        problems += objective_metric_problems(config.objective, manifest)
         if problems:
             # Fail fast: otherwise every proposal would be rejected one by one.
             raise CampaignExecutionError(

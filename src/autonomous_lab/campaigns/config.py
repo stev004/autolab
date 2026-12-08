@@ -15,7 +15,7 @@ from pydantic import (
 
 from autonomous_lab.domain.base import DomainModel
 from autonomous_lab.domain.enums import CommandType, ControlType
-from autonomous_lab.domain.metric_registry import metric_definition
+from autonomous_lab.domain.metric_registry import MetricDefinition, metric_definition
 from autonomous_lab.domain.objectives import MetricConstraint, ObjectiveMetric
 from autonomous_lab.domain.parameters import ParameterSpace
 from autonomous_lab.domain.protocols import QuantityRange
@@ -59,31 +59,42 @@ class ObjectiveConfig(DomainModel):
         success_names = [constraint.metric for constraint in self.success_criteria]
         if len(success_names) != len(set(success_names)):
             raise ValueError("success criteria must target unique metric names")
-        for metric in self.metrics:
-            definition = metric_definition(metric.name)
-            if metric.unit != definition.canonical_unit:
-                raise ValueError(
-                    f"objective metric {metric.name!r} must use canonical unit "
-                    f"{definition.canonical_unit!r}"
-                )
-            if metric.direction not in definition.objective_directions:
-                raise ValueError(
-                    f"metric {metric.name!r} does not support objective direction "
-                    f"{metric.direction.value!r}"
-                )
-        for constraint in (*self.performance_constraints, *self.success_criteria):
-            definition = metric_definition(constraint.metric)
-            if constraint.unit != definition.canonical_unit:
-                raise ValueError(
-                    f"constraint metric {constraint.metric!r} must use canonical unit "
-                    f"{definition.canonical_unit!r}"
-                )
-            if constraint.operator not in definition.constraint_operators:
-                raise ValueError(
-                    f"metric {constraint.metric!r} does not support constraint operator "
-                    f"{constraint.operator.value!r}"
-                )
+        self._check_metric_definitions()
         return self
+
+    def _check_metric_definitions(self) -> None:
+        """Every metric must be a known scientific metric, in its canonical unit."""
+
+        for metric in self.metrics:
+            check_objective_metric(metric, metric_definition(metric.name))
+        for constraint in (*self.performance_constraints, *self.success_criteria):
+            check_constraint_metric(constraint, metric_definition(constraint.metric))
+
+
+def check_objective_metric(metric: ObjectiveMetric, definition: MetricDefinition) -> None:
+    if metric.unit != definition.canonical_unit:
+        raise ValueError(
+            f"objective metric {metric.name!r} must use canonical unit "
+            f"{definition.canonical_unit!r}"
+        )
+    if metric.direction not in definition.objective_directions:
+        raise ValueError(
+            f"metric {metric.name!r} does not support objective direction "
+            f"{metric.direction.value!r}"
+        )
+
+
+def check_constraint_metric(constraint: MetricConstraint, definition: MetricDefinition) -> None:
+    if constraint.unit != definition.canonical_unit:
+        raise ValueError(
+            f"constraint metric {constraint.metric!r} must use canonical unit "
+            f"{definition.canonical_unit!r}"
+        )
+    if constraint.operator not in definition.constraint_operators:
+        raise ValueError(
+            f"metric {constraint.metric!r} does not support constraint operator "
+            f"{constraint.operator.value!r}"
+        )
 
 
 class AssayDesignConfig(DomainModel):

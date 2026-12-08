@@ -181,6 +181,8 @@ class ScriptedController:
     applied_temperature_override: QuantityValue | None = None
     power_kw: Decimal = Decimal("0.05")
     co2_g_per_hour: Decimal = Decimal("0.5")
+    #: Extra consumption counters: name -> (amount per hour, unit), e.g. a dosed nutrient.
+    extra_counters: dict[str, tuple[Decimal, str]] = field(default_factory=dict)
     setpoint_failure: ControllerError | None = None
     #: Adapter-side hard limit, checked even if upstream validation passed.
     internal_maximum_temperature: Decimal | None = None
@@ -278,6 +280,8 @@ class ScriptedController:
             ph = command.setpoints["ph"].to(PH).value
             measured["ph"] = None if ph_error is None else q(str(ph + ph_error), PH)
             consumption["co2"] = q(str(self.co2_g_per_hour * elapsed), "gram")
+        for name, (per_hour, unit) in self.extra_counters.items():
+            consumption[name] = q(str(per_hour * elapsed), unit)
         faults = self.reactor_faults.get(reactor_id, ())
         if tripped:
             faults = (*faults, "over_temperature_trip")

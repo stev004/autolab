@@ -33,6 +33,7 @@ from sqlalchemy import func, select
 from typer.testing import CliRunner
 
 from autonomous_lab.campaigns import culture_service as culture_service_module
+from autonomous_lab.campaigns.agent_gateway import build_digest
 from autonomous_lab.campaigns.culture_service import CultureCampaignService, CultureRig
 from autonomous_lab.campaigns.lifecycle import CampaignExecutionError
 from autonomous_lab.campaigns.loader import (
@@ -751,6 +752,70 @@ def test_a_ph_holding_device_runs_with_ph_optimised_and_co2_minimised(tmp_path: 
         names = set(uow.session.scalars(select(DerivedMetricRecord.name)))
     assert names == {"final_od750", "energy_kwh", "co2_g"}
     assert all("ph" in command.setpoints for command in rig.controllers[0].commands)
+
+
+def _nitrate_document() -> dict[str, Any]:
+    document = _document()
+    document["objective"]["metrics"].append(
+        {"name": "nitrate_mg", "direction": "minimize", "unit": "milligram"}
+    )
+    return document
+
+
+def _nitrate_manifest() -> Any:
+    return capabilities(
+        resources=frozenset({"energy", "nitrate"}),
+        resource_metrics={"nitrate": {"metric": "nitrate_mg", "unit": "milligram"}},
+    )
+
+
+def test_a_controller_declared_resource_becomes_an_objective_metric(tmp_path: Path) -> None:
+    """A device counter outside the standard two (here a dosed nutrient) is optimised."""
+
+    rig = ScriptedRig(
+        controller_kwargs={
+            "manifest": _nitrate_manifest(),
+            # Reported in grams; the metric is declared in milligrams.
+            "extra_counters": {"nitrate": (Decimal("0.0005"), "gram")},
+        }
+    )
+    storage, service = _service(tmp_path, rig)
+    campaign_id = service.create(load_culture_campaign(_write(tmp_path, _nitrate_document())))
+    status = asyncio.run(service.run(campaign_id))
+    assert status.state is CampaignState.COMPLETED and status.valid_observation_count == 4
+    with storage.unit_of_work() as uow:
+        assert uow.session is not None
+        metrics = list(
+            uow.session.execute(select(DerivedMetricRecord.name, DerivedMetricRecord.unit))
+        )
+        nitrate = [
+            float(values["nitrate_mg"])
+            for values in uow.session.scalars(select(OptimizerObservationRecord.objective_values))
+        ]
+    assert {tuple(row) for row in metrics} == {
+        ("final_od750", "dimensionless"),
+        ("energy_kwh", "kilowatt_hour"),
+        ("nitrate_mg", "milligram"),
+    }
+    assert nitrate == pytest.approx([12.0] * 4)  # 0.5 mg/h over the 24 h hold
+    assert len(status.pareto_frontier) >= 1
+    # The agent digest re-reads the stored objective, declared metric included.
+    digest = build_digest(storage, campaign_id)
+    assert all("nitrate_mg" in item.metrics for item in digest.experiments)
+
+
+def test_an_objective_the_controller_does_not_declare_is_refused_before_any_experiment(
+    tmp_path: Path,
+) -> None:
+    rig = ScriptedRig()  # standard manifest: energy only
+    storage, service = _service(tmp_path, rig)
+    campaign_id = service.create(load_culture_campaign(_write(tmp_path, _nitrate_document())))
+    with pytest.raises(
+        CampaignExecutionError, match="'nitrate_mg' is not produced by controller 'ctrl-1'"
+    ):
+        asyncio.run(service.run(campaign_id))
+    assert _count(storage, ExperimentRecord) == 0
+    assert service.status(campaign_id).state is CampaignState.READY
 
 
 _BENCHMARK_GRID = {

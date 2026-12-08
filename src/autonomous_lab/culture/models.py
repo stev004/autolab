@@ -23,12 +23,20 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import (
+    Field,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from autonomous_lab.domain.base import DomainModel
 from autonomous_lab.domain.identifiers import new_uuid, require_utc, utc_now
+from autonomous_lab.domain.metric_registry import METRIC_REGISTRY
 from autonomous_lab.domain.protocols import QuantityRange
-from autonomous_lab.domain.quantities import FiniteDecimal, QuantityValue
+from autonomous_lab.domain.quantities import FiniteDecimal, QuantityValue, validate_unit
 from autonomous_lab.provenance.hashing import canonical_sha256
 
 TEMPERATURE_UNIT = "degree_Celsius"
@@ -43,11 +51,19 @@ KNOWN_VARIABLE_UNITS: dict[str, str] = {
     "ph": "dimensionless",
 }
 
-#: Device consumption counters -> the scientific metric they produce and its unit.
+#: Default metric for the consumption counters AutoLab knows by name: counter ->
+#: (metric, unit). A controller can declare others, or override these, through
+#: ``CultureControllerCapabilities.resource_metrics``.
 RESOURCE_METRICS: dict[str, tuple[str, str]] = {
     "energy": ("energy_kwh", ENERGY_UNIT),
     "co2": ("co2_g", "gram"),
 }
+
+#: The metric every culture produces regardless of the device's counters.
+OD_METRIC = "final_od750"
+
+#: Lower-case identifier: controlled-variable, resource and metric names.
+IDENTIFIER_PATTERN = r"^[a-z][a-z0-9_]*$"
 
 
 def interval_unit(unit: str) -> str:
@@ -317,6 +333,22 @@ class CulturePolicy(DomainModel):
         return canonical_sha256(self)
 
 
+class ResourceMetric(DomainModel):
+    """The objective metric a device consumption counter becomes, and its unit.
+
+    Analysis converts the counter's use over the hold into ``unit``, so the counter
+    must be reported in a unit of the same dimension.
+    """
+
+    metric: str = Field(pattern=IDENTIFIER_PATTERN)
+    unit: str = Field(min_length=1)
+
+    @field_validator("unit")
+    @classmethod
+    def _known_unit(cls, value: str) -> str:
+        return validate_unit(value)
+
+
 class CultureControllerCapabilities(DomainModel):
     """Point-in-time manifest a setpoint-accepting controller publishes.
 
@@ -335,6 +367,12 @@ class CultureControllerCapabilities(DomainModel):
     protection_limits: dict[str, ProtectionLimit] = Field(default_factory=dict)
     #: Cumulative consumption counters reported in telemetry, e.g. {"energy", "co2"}.
     resources: frozenset[str] = frozenset()
+    #: Metric and unit for counters that are not in ``RESOURCE_METRICS`` (or to
+    #: override one that is), e.g. {"nitrate": {"metric": "nitrate_mg", "unit":
+    #: "milligram"}}. Every key must also be listed in ``resources``. Left out of the
+    #: serialised manifest when empty, so manifests that do not use it keep the
+    #: hash they had before the field existed.
+    resource_metrics: dict[str, ResourceMetric] = Field(default_factory=dict)
     maximum_hold_duration: QuantityValue
     is_simulated: bool = False
     metadata: dict[str, object] = Field(default_factory=dict)
@@ -353,7 +391,59 @@ class CultureControllerCapabilities(DomainModel):
             for bound in (limit.minimum, limit.maximum):
                 if bound is not None:
                     bound.to(unit)
+        undeclared = set(self.resource_metrics) - self.resources
+        if undeclared:
+            raise ValueError(
+                f"resource_metrics for resources not listed in resources: {sorted(undeclared)}"
+            )
+        produced = [item[0] for item in self.resource_metric_map().values()]
+        if OD_METRIC in produced:
+            raise ValueError(f"a resource cannot produce the {OD_METRIC!r} metric")
+        duplicated = sorted({name for name in produced if produced.count(name) > 1})
+        if duplicated:
+            raise ValueError(f"several resources produce the same metric: {duplicated}")
+        for resource, declared in sorted(self.resource_metrics.items()):
+            known = METRIC_REGISTRY.get(declared.metric)
+            if known is not None and known.canonical_unit != declared.unit:
+                raise ValueError(
+                    f"resource {resource!r}: metric {declared.metric!r} is a known metric "
+                    f"with unit {known.canonical_unit!r}, not {declared.unit!r}"
+                )
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_resource_metrics(
+        self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
+    ) -> dict[str, object]:
+        data: dict[str, object] = handler(self)
+        if not self.resource_metrics:
+            data.pop("resource_metrics", None)
+        return data
+
+    def resource_metric_map(self) -> dict[str, tuple[str, str]]:
+        """Counter -> (metric, unit) for every counter that produces a metric.
+
+        A declared ``resource_metrics`` entry wins; otherwise a counter AutoLab
+        knows by name (``RESOURCE_METRICS``) gets its default. Other counters are
+        reported in telemetry but produce no metric.
+        """
+
+        mapping: dict[str, tuple[str, str]] = {}
+        for resource in sorted(self.resources):
+            declared = self.resource_metrics.get(resource)
+            if declared is not None:
+                mapping[resource] = (declared.metric, declared.unit)
+            elif resource in RESOURCE_METRICS:
+                mapping[resource] = RESOURCE_METRICS[resource]
+        return mapping
+
+    def metric_units(self) -> dict[str, str]:
+        """Every metric a culture on this device produces -> its unit."""
+
+        units = {OD_METRIC: "dimensionless"}
+        for metric, unit in self.resource_metric_map().values():
+            units.setdefault(metric, unit)
+        return units
 
     @property
     def tracked_variables(self) -> tuple[str, ...]:

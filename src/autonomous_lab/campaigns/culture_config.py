@@ -22,23 +22,98 @@ from autonomous_lab.campaigns.config import (
     ObjectiveConfig,
     OptimizationConfig,
     SensorConfig,
+    check_constraint_metric,
+    check_objective_metric,
     validate_grid_budget,
 )
 from autonomous_lab.culture.models import (
+    IDENTIFIER_PATTERN,
     KNOWN_VARIABLE_UNITS,
+    OD_METRIC,
     RESOURCE_METRICS,
+    CultureControllerCapabilities,
     CultureDesign,
     CultureQCConfig,
 )
 from autonomous_lab.domain.base import DomainModel
+from autonomous_lab.domain.enums import ConstraintOperator, ObjectiveDirection
+from autonomous_lab.domain.metric_registry import METRIC_REGISTRY, MetricDefinition
 from autonomous_lab.domain.parameters import ParameterSpace
 from autonomous_lab.domain.quantities import QuantityValue
 
-#: Metrics the culture analysis actually produces. Objectives must come from here.
-CULTURE_METRICS = frozenset(
-    {"final_od750", *(metric for metric, _unit in RESOURCE_METRICS.values())}
-)
-_VARIABLE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+#: Metrics the culture analysis produces on any device with the standard counters
+#: (``energy``, ``co2``). A controller may declare more through
+#: ``CultureControllerCapabilities.resource_metrics``; see ``CultureObjectiveConfig``.
+CULTURE_METRICS = frozenset({OD_METRIC, *(metric for metric, _unit in RESOURCE_METRICS.values())})
+_VARIABLE_NAME = re.compile(IDENTIFIER_PATTERN)
+
+
+def _device_metric(name: str, unit: str) -> MetricDefinition:
+    """How a metric from a device consumption counter may be used: minimise, or cap."""
+
+    if not _VARIABLE_NAME.match(name):
+        raise ValueError(
+            f"{name!r} is neither a culture metric {sorted(CULTURE_METRICS)} nor a valid "
+            "device resource metric name"
+        )
+    return MetricDefinition(
+        canonical_unit=unit,
+        objective_directions=frozenset({ObjectiveDirection.MINIMIZE}),
+        constraint_operators=frozenset({ConstraintOperator.LTE}),
+    )
+
+
+class CultureObjectiveConfig(ObjectiveConfig):
+    """Objectives for a culture campaign: the culture metrics plus device-declared ones.
+
+    A metric outside ``CULTURE_METRICS`` is accepted here provisionally as a
+    resource metric the controller will declare (minimise or ``lte`` only, any
+    unit). Whether the controller really declares it, in that unit, is checked
+    against its live manifest before the campaign runs
+    (``objective_metric_problems``). Same fields as ``ObjectiveConfig``, so the
+    campaign document and its hash are unchanged.
+    """
+
+    def _check_metric_definitions(self) -> None:
+        for metric in self.metrics:
+            check_objective_metric(metric, _culture_definition(metric.name, metric.unit))
+        for constraint in (*self.performance_constraints, *self.success_criteria):
+            check_constraint_metric(
+                constraint, _culture_definition(constraint.metric, constraint.unit)
+            )
+
+
+def _culture_definition(name: str, unit: str) -> MetricDefinition:
+    if name in CULTURE_METRICS:
+        return METRIC_REGISTRY[name]
+    if name in METRIC_REGISTRY:
+        raise ValueError(f"{name!r} is an assay metric; a culture does not produce it")
+    return _device_metric(name, unit)
+
+
+def objective_metric_problems(
+    objective: ObjectiveConfig, manifest: CultureControllerCapabilities
+) -> list[str]:
+    """Objective metrics the controller does not produce, or produces in another unit."""
+
+    produced = manifest.metric_units()
+    problems: list[str] = []
+    used = {metric.name: metric.unit for metric in objective.metrics}
+    for constraint in (*objective.performance_constraints, *objective.success_criteria):
+        used.setdefault(constraint.metric, constraint.unit)
+    for name, unit in sorted(used.items()):
+        if name not in produced:
+            problems.append(
+                f"metric {name!r} is not produced by controller {manifest.controller_id!r} "
+                f"(it produces {sorted(produced)}; declare a resource metric in the "
+                "controller's resource_metrics to add one)"
+            )
+        elif produced[name] != unit:
+            problems.append(
+                f"metric {name!r} is configured in {unit!r} but controller "
+                f"{manifest.controller_id!r} reports it in {produced[name]!r}"
+            )
+    return problems
 
 
 class ControllerConfig(DomainModel):
@@ -78,7 +153,7 @@ class CultureCampaignConfig(DomainModel):
     schema_version: Literal["1"]
     experiment_type: Literal["culture"]
     campaign: CampaignMetadata
-    objective: ObjectiveConfig
+    objective: CultureObjectiveConfig
     parameter_space: ParameterSpace
     culture_design: CultureDesign
     culture_qc: CultureQCConfig = CultureQCConfig()
@@ -109,16 +184,6 @@ class CultureCampaignConfig(DomainModel):
                 QuantityValue(value=parameter.minimum, unit=parameter.unit).to(unit)
             else:
                 self.culture_design.fixed_setpoints[name].to(unit)
-        used = {metric.name for metric in self.objective.metrics} | {
-            item.metric
-            for item in (*self.objective.performance_constraints, *self.objective.success_criteria)
-        }
-        unknown = used - CULTURE_METRICS
-        if unknown:
-            raise ValueError(
-                f"culture analysis does not produce {sorted(unknown)}; "
-                f"available metrics: {sorted(CULTURE_METRICS)}"
-            )
         validate_grid_budget(self.parameter_space, self.optimization, self.campaign.max_experiments)
         reactors = len(self.culture_design.reactor_ids)
         batch_size = self.optimization.batch_size

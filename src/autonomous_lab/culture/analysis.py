@@ -3,9 +3,11 @@
 Per replicate, direct readouts rather than fitted models:
 
 - ``final_od750``: the matched end-point optical density (maximise);
-- one metric per device consumption counter (``RESOURCE_METRICS``): ``energy_kwh``
-  from ``energy`` and ``co2_g`` from ``co2``, the device-attested use during the
-  hold (minimise).
+- one metric per device consumption counter that maps to a metric
+  (``CultureControllerCapabilities.resource_metric_map``): by default ``energy_kwh``
+  from ``energy`` and ``co2_g`` from ``co2``, plus any the controller declares in
+  ``resource_metrics`` (for example ``nitrate_mg`` from ``nitrate``). Each is the
+  device-attested use during the hold (minimise).
 
 The experiment's value for each metric is the mean over the replicates that
 passed QC, with the between-replicate standard deviation and the standard error
@@ -21,7 +23,6 @@ import statistics
 from decimal import Decimal
 
 from autonomous_lab.culture.evidence import CultureRunEvidence
-from autonomous_lab.culture.models import RESOURCE_METRICS
 from autonomous_lab.culture.timeseries import TimeSeriesReconciliation
 from autonomous_lab.domain.base import DomainModel
 from autonomous_lab.domain.quantities import QuantityValue
@@ -133,10 +134,7 @@ def _replicate_metrics(
     if len(telemetry) < 2:
         raise CultureAnalysisError(f"{reactor_id}: resource use needs telemetry at both ends")
     resources: dict[str, QuantityValue] = {}
-    for resource in sorted(evidence.controller_capabilities.resources):
-        if resource not in RESOURCE_METRICS:
-            continue
-        metric, unit = RESOURCE_METRICS[resource]
+    for resource, (metric, unit) in evidence.controller_capabilities.resource_metric_map().items():
         first = telemetry[0].consumption.get(resource)
         last = telemetry[-1].consumption.get(resource)
         if first is None or last is None:
