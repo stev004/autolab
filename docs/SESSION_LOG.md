@@ -55,14 +55,21 @@ Steven confirmed the merge and push directly in this session.
 - algae-sim pins `176cebc`. Its batch arm is done: 6 rounds instead of 18, within
   −1.0 % to +1.6 % of one at a time.
 
+**Resolved at closeout (2026-12-08; Steven: "idk you decide")**
+- The `176cebc` removal of the "TPE wins at least one of 3 paired runs" clause
+  from `tests/e2e/test_optimization_benchmark.py` is kept.
+  - Three runs can't separate TPE from random on the V0 assay surface (10-seed
+    mean difference +0.013 / −0.003 against a paired sd of 0.020–0.035), so the
+    clause tested seed luck.
+  - Regression guards remain: the mean ≥ 0.9 × random check, and the 60-experiment
+    campaign improving on its start-up hypervolume.
+  - Optimiser value is evidenced by algae-sim's 30-paired-run benchmark instead.
+
 **Open threads (resume points)**
-- `STATE.md` → Next 1: Steven reviews the removed benchmark-test clause in
-  `176cebc`.
-- Housekeeping: the merged branches and the audit worktree (`STATE.md` → Next 3).
+- Housekeeping: the merged branches and the audit worktree (`STATE.md` → Next 2).
 
 **User actions**
-- Review the `176cebc` change to `tests/e2e/test_optimization_benchmark.py`
-  (`git show 176cebc -- tests/e2e/test_optimization_benchmark.py`).
+- None required.
 
 ## 2026-11-13 — grid_levels for the algae-sim optimiser benchmark; README authorship line
 

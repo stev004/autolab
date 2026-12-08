@@ -30,9 +30,8 @@ Updated: 2026-12-08
 - Thresholds and the simulated biology are illustrative and unvalidated. No real hardware has been driven.
 
 ## Next
-1. **Steven to review** the `176cebc` change to `tests/e2e/test_optimization_benchmark.py`. The "TPE wins at least one paired run" clause was removed: over 10 paired seeds TPE beat random 8/10 with the old seed scheme but 3/10 with the new one. The mean guard stays. Keep it removed, or ask for a better-founded benchmark check.
-2. Later stage 7 work: a model-backed agent (local model, or an API if affordable) behind `ResearchAgent`, an MCP server, and literature retrieval.
-3. Housekeeping:
+1. Later stage 7 work: a model-backed agent (local model, or an API if affordable) behind `ResearchAgent`, an MCP server, and literature retrieval.
+2. Housekeeping:
    - delete merged local branches (`stage6-*`, `stage7-agents`, `culture-contract-v2`);
    - remove the audit worktree `.claude/worktrees/audit-fixes-5358f2`, which is on branch `claude/audit-fixes-5358f2` at `176cebc`, already on `main`.
 
