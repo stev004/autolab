@@ -2,6 +2,58 @@
 
 Newest first. Each entry: decisions · changes (commits) · open threads with resume points · user actions.
 
+## 2026-11-16 — External audit fixes: safe-state sweep, writer lock, mutants, seeds
+
+Logged 2026-12-08 12:45 GMT. Agent-built for Steven's review. Started by another
+session, with a brief to fix the "## AutoLab" section of an external audit
+(`~/Downloads/engineering_audits.md`, not in the repo). Branch
+`claude/audit-fixes-5358f2`; the 8 commits reached `main` through a later session.
+
+**Decisions**
+- Brief (from the starting session): don't push, and keep plugin entry points,
+  `DispatchHeader` and the culture protocol backward compatible. Kept; the only
+  API changes are new optional keyword arguments.
+- `synchronous=FULL` on every connection, rather than only around the pre-send
+  record. Reasoning is in `docs/provenance.md`.
+- The safe-state sweep stays sequential, because adapters need not tolerate
+  concurrent calls. Each call is bounded instead; worst case is N × 30 s.
+- The writer lock is an OS file lock (`<db>.locks/<campaign>.lock`), not a database
+  lease. The OS frees it when the process dies, so no stale leases. Same host only.
+- Seeds: a sha256 of (seed, index); legacy checkpoints keep `offset-v0`.
+  Removing the benchmark clause was confirmed at the 2026-12-08 closeout.
+
+**Changes (all on `main`)**
+- `e0bb8d9` fault-isolated, shielded safe-state sweep. Controller timeouts: 60 s for
+  calls, 30 s for safe state. A timed-out call is abandoned, not awaited.
+  `SerialController` safe state waits at most 5 s for the lock, then goes around it.
+- `f176a63` `CampaignLockedError` on a second `culture run` or `reconcile`.
+- `eae3f68` tests that kill M1, M2, M4, M6, M8 and M10, plus
+  `scripts/check_safety_mutants.py`, which runs an unmutated control first. Also
+  fixes a bug the audit missed: an interrupted-dispatch resume required safe state
+  from reactors that were never sent a command, so it always needed an operator.
+- `08e0cb2` no runtime `assert` in resume; `_concurrently` adds the other
+  failures as notes to the first.
+- `278a855` monotonic `WallClock` with tests. `b8ce43c` `synchronous=FULL`.
+- `c7c584e` docs: "every exit path" claims made precise; ADR 0005's SharedSensor is
+  not reference-counted.
+- `176cebc` hashed Optuna seeds; strategy 1.2.0.
+
+**Findings**
+- The mutant script on `796aed3` shows all 7 mutants (M2 has two variants)
+  SURVIVED, matching the audit. On `eae3f68` and on `176cebc` all are KILLED.
+- On the assay surface (budget 40, 10 paired seeds), TPE vs random won 8/10 with
+  the old seeds and 3/10 with the new ones. The mean difference was +0.013 vs
+  −0.003 (paired sd 0.020 / 0.035), so the edge is within seed noise. The
+  algae-sim culture benchmark was rerun after the change; see STATE Integrations.
+- Hand-over notes for algae-sim: the side-session notes folder, file
+  `autolab-audit-fixes.md` (outside the repo).
+
+**Open threads**
+- Audit follow-ups: see STATE Next 3. Who moves: Steven decides whether to
+  schedule them.
+- Not verified from this session: GitHub CI on `176cebc` (a later closeout
+  records that it passed, run 44458063494).
+
 ## 2026-11-15 — Stage 8 first slice: parallel reactor batches (ADR 0005)
 
 Logged 2026-12-08 12:37 GMT. Agent-built. Directed by the algae-sim session
