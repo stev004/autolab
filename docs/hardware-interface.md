@@ -82,7 +82,9 @@ the first plug-in that changes the physical world.
   optimise it. See [culture](culture.md#controller-declared-resource-metrics).
 - **Setpoints.** A setpoint command names exactly the device's variables. The device
   rejects unknown or missing ones, and acknowledges with the values it actually
-  applied.
+  applied. The acknowledgement may also carry `metadata` describing where the
+  replicate was set up (for example a plate and well), which AutoLab keeps in the
+  evidence.
 - **Telemetry.** It reports applied, measured and consumption maps, plus
   `active_command_id` (the command it is holding). AutoLab can then confirm after a
   restart that the device is still holding the acknowledged command before it

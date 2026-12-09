@@ -106,6 +106,18 @@ reading can never satisfy two plan entries. The final reading must coincide with
 the end of the hold. Telemetry is polled every `telemetry_interval` and at both
 ends of the hold.
 
+**Inoculation reading (optional).** `culture_design.inoculation_reading: true` adds
+a reading at the hold start (t = 0, plan entry `od-000`; scheduled readings are
+numbered from `od-001`). Every replicate's setpoints are applied first, so for a
+plate the robot builds its wells before the reading. The reading has the usual
+± `sample_tolerance` window and counts towards `readings_complete` and the growth
+checks. The policy's `minimum_sampling_interval` still applies to the first
+scheduled reading, measured from the start. To check the inoculum density, set
+`culture_qc.minimum_inoculum_od` and/or `maximum_inoculum_od`; this needs
+`inoculation_reading` and adds the `inoculum_in_range` QC check. The flag and the
+limits are left out of the serialised design and QC config while unset, so
+campaigns that don't use them keep their config hash, protocol and plan IDs.
+
 ## Controlled variables (contract v2)
 
 The environment is a set of **named controlled variables**. The device declares them
@@ -215,6 +227,12 @@ physical world, so it has more obligations than `ReadOnlySensor`:
 
 - `apply_setpoints` returns a `SetpointAcknowledgement` carrying the **applied**
   values. QC fails the replicate if they differ from the requested values.
+  - It may also carry `metadata`: adapter-supplied facts about where this
+    replicate was set up, such as `{"plate_id": "P3", "well": "B7"}` for a
+    randomised plate map. These are JSON scalars with non-blank keys. AutoLab does
+    not act on them, but keeps them with the replicate in the journal and the run
+    record (`ReplicateEvidence.layout`). Left out when empty, so existing
+    acknowledgements keep their hash.
 - The adapter re-checks its own limits even after upstream validation passed.
 - `read_telemetry` reports only what the device can attest to:
   - `applied` setpoints;
@@ -328,6 +346,7 @@ is left for a later stage.
 | `no_sensor_saturation` | a reading is flagged saturated or sits at the sensor range limit |
 | `calibration_valid` | a reading's calibration is unknown, not valid at that time, or mismatched |
 | `no_contamination_indicator`, `growth_plausible` | see [Contamination handling](#contamination-handling) |
+| `inoculum_in_range` | only with `minimum_inoculum_od`/`maximum_inoculum_od` set: the t = 0 reading is missing, out of window, or outside the range |
 
 A QC failure is terminal and is not learned as a scientific observation, just as
 on the assay path.
@@ -343,7 +362,7 @@ on the assay path.
 | `final_od750` and each resource metric, e.g. `energy_kwh` (mean, with SD, SE, n and per-replicate values) | `derived_metrics`, `experiment_results` |
 | Optimiser observation (outbox) | `optimizer_observations` |
 | Operator reconciliations and contamination flags | `audit_events` |
-| The complete run record (all series, reconciliations, transitions) | a content-addressed JSON artifact, registered in `artifacts` with its SHA-256 |
+| The complete run record (all series, reconciliations, transitions, each replicate's acknowledgement with any adapter layout `metadata`) | a content-addressed JSON artifact, registered in `artifacts` with its SHA-256 |
 
 QC, metrics, the result, later transitions and the optimiser outbox row commit in
 **one** transaction.
@@ -366,7 +385,8 @@ refuses assay campaigns. `autolab campaign status` works for both.
 - Multi-campaign reactor scheduling: stage 8. Batch proposals within one campaign
   are its first slice; see [Parallel reactor batches](#parallel-reactor-batches).
 - Optimiser retraction of observations later flagged as contaminated.
-- Inoculum tracking, growth-rate model fitting, and time-series storage beyond
+- Inoculum tracking beyond the optional t = 0 reading and its range check,
+  growth-rate model fitting, and time-series storage beyond
   per-experiment evidence (a separate data-pipeline project is planned).
 - A real (non-simulated) bioreactor adapter.
 
