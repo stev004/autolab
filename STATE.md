@@ -12,7 +12,7 @@ Updated: 2026-12-09
   - biological replicates and time-series OD;
   - contamination screens;
   - run journal with resume across restarts;
-  - v2 named controlled variables (`temperature`, `light_intensity`, `ph` held via CO2), with resource metrics `energy_kwh` and `co2_g`.
+  - v2 named controlled variables (`temperature`, `light_intensity`, `ph` held via CO2), with default resource metrics `energy_kwh` and `co2_g` (controllers can declare more on `controller-resources`, below).
   See `docs/culture.md`.
 - Research agents (`autolab agent digest/interpret/draft/review`): a rule-based agent, plus Claude Code as an untrusted proposer via `.claude/skills/autolab-research-agent`. No model API calls, deliberately (cost). See `docs/agents.md`.
 - Explicit grid designs: `optimization.grid_levels: {param: [values]}` (`780937b`), valid only with `strategy: grid`. Checked at load (every parameter, in range, on the resolution step, no repeats, ≤ `maximum_grid_size`, budget ≤ grid size). Order is lexicographic over sorted names. See `docs/culture.md` → Optimiser settings.
@@ -31,7 +31,7 @@ Updated: 2026-12-09
   - controller-declared resource metrics: the manifest's optional `resource_metrics` maps any consumption counter to a metric and unit (e.g. `nitrate` -> `nitrate_mg`, milligram), which campaigns can minimise or cap; `culture run` refuses, before any experiment, a metric the live controller does not produce;
   - adapter layout in evidence: optional `metadata` on the setpoint acknowledgement (e.g. plate and well), kept in the journal and run record;
   - optional t = 0 inoculation reading (`culture_design.inoculation_reading`), with an optional `inoculum_in_range` QC check (`culture_qc.minimum/maximum_inoculum_od`);
-  - every new field is left out of dumps while unused, so existing configs, manifests, plans and receipts keep their hashes (pinned against `main`). See `docs/culture.md`.
+  - every new field is left out of dumps while unused, so existing configs, manifests, plans and receipts keep their hashes (pinned against `main`). See `docs/culture.md`, [ADR 0006](docs/adr/0006-plate-screen-contract-additions.md).
 - Thresholds and the simulated biology are illustrative and unvalidated. No real hardware has been driven.
 
 ## Next

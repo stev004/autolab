@@ -2,6 +2,32 @@
 
 Newest first. Each entry: decisions · changes (commits) · open threads with resume points · user actions.
 
+## 2026-12-09 — Plate-screen contract additions: declared resource metrics, layout metadata, t = 0 reading
+
+Logged 2026-12-09 03:30 GMT. Started by the algae-sim session (its liquid-handling
+spike found `RESOURCE_METRICS` blocked a nutrient-cost objective); Steven then asked
+for the two optional follow-ups as well, a tidy-up, and this closeout.
+
+- Decisions ([ADR 0006](adr/0006-plate-screen-contract-additions.md), proposed):
+  - controllers declare resource metrics in the manifest (`resource_metrics`);
+  - campaign metric names are checked against the live manifest at `culture run`, not at load;
+  - device metrics are minimise or `lte` only;
+  - the plate layout goes on the setpoint acknowledgement (`metadata`);
+  - the t = 0 reading is opt-in;
+  - no version bumps: new fields are omitted while at default, so hashes stay stable;
+  - `QC_VERSION` stays `@3`.
+- Changes on branch `controller-resources` (from `main` `f557a24`):
+  - `e4ba8c5`: `CultureControllerCapabilities.resource_metrics`, `resource_metric_map()`/`metric_units()`; analysis uses the manifest mapping; `CultureObjectiveConfig` (culture objectives); `objective_metric_problems` in `_check_rig`; the agent digest re-reads culture objectives with the culture type.
+  - `e844958`: docs.
+  - `3e6d3f0`: `SetpointAcknowledgement.metadata` + `ReplicateEvidence.layout`; `CultureDesign.inoculation_reading` (`od-000`); `CultureQCConfig.minimum/maximum_inoculum_od` + `inoculum_in_range`; a validation exemption for a t = 0 point; `domain.base.omit_fields`; the scripted controller fake gained `layout` and `extra_counters`.
+  - `256ef64`: docs.
+  - Closeout: ADR 0006 and this entry.
+- Verified: 424 tests pass (399 before, +25); `ruff check`, `pyright` and the wheel install test pass. Golden hashes from `main` for the shipped config, a design, a plan, the QC config, an acknowledgement and two manifests are unchanged and pinned in tests.
+- Open threads:
+  - **Merge `controller-resources` to `main`**: next move Steven's (review, then merge and push; CI runs on push). The branch is pushed to GitHub at closeout.
+  - **algae-sim repin**: waits on that merge. Then algae-sim repins and declares `resource_metrics` in `algae_sim/autolab/_convert.py`, optionally with acknowledgement `metadata` and `inoculation_reading`. Hand-over note: the side-session notes folder, `autolab-controller-resources.md`. algae-sim's own session does that work.
+- User actions: review and merge the branch (commands in the closeout reply).
+
 ## 2026-11-16 — External audit fixes: safe-state sweep, writer lock, mutants, seeds
 
 Logged 2026-12-08 12:45 GMT. Agent-built for Steven's review. Started by another
