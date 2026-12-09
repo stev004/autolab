@@ -1,6 +1,6 @@
 # ADR 0006: Culture contract additions for a plate screen
 
-- Status: proposed. Implemented on branch `controller-resources` (`e4ba8c5`, `3e6d3f0`); not yet merged to `main`. Steven reviews before merge.
+- Status: accepted. Steven approved the merge on 2026-12-09 ("merge and push all"). Implemented in `e4ba8c5` and `3e6d3f0` (on `main`, pushed).
 - Date: 2026-12-09
 - Requested by: the algae-sim session (its `docs/plans/liquid-handling.md`, "Spike result", 2026-12-08)
 - Scope: three additive changes to the culture contract. No new protocol type, and no change for existing controllers or campaigns.

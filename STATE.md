@@ -5,14 +5,14 @@ Updated: 2026-12-09
 ## Stage
 - Done: V0 (simulated assay loop), Stage 2 / v0.5 (human-in-the-loop, sensors, hardening), Stage 6 (biological culture, simulation and contract tests), culture contract v2.
 - Stage 7 (research agents): first slice done. Stage 8: first slice (parallel reactor batches) done. Not started: Stages 3, 4, 5.
-- `main` = `176cebc` (pushed to GitHub `stev004/autolab`; GitHub CI passed, run 44458063494). 399 tests pass locally (1 skipped: wheel test).
+- `main` includes the plate-screen contract additions (code `3e6d3f0`; pushed to GitHub `stev004/autolab` 2026-12-09; GitHub CI result not yet checked). 424 tests pass locally (1 skipped: wheel test, which passes when run against a built wheel).
 
 ## Current
 - Culture campaigns (`autolab culture create/run/report/reconcile/flag-contamination`):
   - biological replicates and time-series OD;
   - contamination screens;
   - run journal with resume across restarts;
-  - v2 named controlled variables (`temperature`, `light_intensity`, `ph` held via CO2), with default resource metrics `energy_kwh` and `co2_g` (controllers can declare more on `controller-resources`, below).
+  - v2 named controlled variables (`temperature`, `light_intensity`, `ph` held via CO2), with default resource metrics `energy_kwh` and `co2_g` (controllers can declare more, below).
   See `docs/culture.md`.
 - Research agents (`autolab agent digest/interpret/draft/review`): a rule-based agent, plus Claude Code as an untrusted proposer via `.claude/skills/autolab-research-agent`. No model API calls, deliberately (cost). See `docs/agents.md`.
 - Explicit grid designs: `optimization.grid_levels: {param: [values]}` (`780937b`), valid only with `strategy: grid`. Checked at load (every parameter, in range, on the resolution step, no repeats, ≤ `maximum_grid_size`, budget ≤ grid size). Order is lexicographic over sorted names. See `docs/culture.md` → Optimiser settings.
@@ -27,7 +27,7 @@ Updated: 2026-12-09
   - SQLite `synchronous=FULL`, so the pre-send setpoint record survives power loss;
   - monotonic `WallClock` elapsed time;
   - Optuna sampler seeds hashed from (seed, index), so adjacent seeds are independent.
-- Plate-screen support for algae-sim (branch `controller-resources`, 424 tests pass; not merged to `main`, awaits Steven's review):
+- Plate-screen support for algae-sim (`e4ba8c5`, `3e6d3f0`; on `main`):
   - controller-declared resource metrics: the manifest's optional `resource_metrics` maps any consumption counter to a metric and unit (e.g. `nitrate` -> `nitrate_mg`, milligram), which campaigns can minimise or cap; `culture run` refuses, before any experiment, a metric the live controller does not produce;
   - adapter layout in evidence: optional `metadata` on the setpoint acknowledgement (e.g. plate and well), kept in the journal and run record;
   - optional t = 0 inoculation reading (`culture_design.inoculation_reading`), with an optional `inoculum_in_range` QC check (`culture_qc.minimum/maximum_inoculum_od`);
@@ -50,7 +50,7 @@ Updated: 2026-12-09
     - Batch arm (stage 8): k = 3 on 9 reactors needs 6 rounds instead of 18, within −1.0 % to +1.6 % of one at a time at equal experiments.
     - Simulator only;
   - per algae-sim's report (2026-11-11; not re-run from AutoLab), `configs/culture-algae-sim.yaml` (20 experiments × 3 reactors; temperature, light, pH; final_od750, energy_kwh, co2_g) runs to completion, and QC failures match its injected faults (control:temperature, growth_plausible, ph_low_trip with control:ph);
-  - algae-sim's 96-well medium screen (wells as reactors, nitrate/phosphate cost objectives) needs `controller-resources`: once merged, it repins, declares `resource_metrics` in `algae_sim/autolab/_convert.py`, and can return each well's plate position in acknowledgement `metadata` and turn on `inoculation_reading`;
+  - algae-sim's 96-well medium screen (wells as reactors, nitrate/phosphate cost objectives) needs these additions: algae-sim repins to the current `main`, declares `resource_metrics` in `algae_sim/autolab/_convert.py`, and can return each well's plate position in acknowledgement `metadata` and turn on `inoculation_reading`;
   - agreed v2 device facts: temperature 20–36 °C (heating only) with a 39 °C trip; light 0–500; pH 6.0–9.0 at 0.05 with trips at 5.5 and 9.8; resources energy (kWh) and co2 (g); safe state closes the CO2 valve.
 
   Decision record: `docs/adr/0004-culture-controlled-variables.md`.

@@ -8,7 +8,7 @@ Logged 2026-12-09 03:30 GMT. Started by the algae-sim session (its liquid-handli
 spike found `RESOURCE_METRICS` blocked a nutrient-cost objective); Steven then asked
 for the two optional follow-ups as well, a tidy-up, and this closeout.
 
-- Decisions ([ADR 0006](adr/0006-plate-screen-contract-additions.md), proposed):
+- Decisions ([ADR 0006](adr/0006-plate-screen-contract-additions.md), accepted):
   - controllers declare resource metrics in the manifest (`resource_metrics`);
   - campaign metric names are checked against the live manifest at `culture run`, not at load;
   - device metrics are minimise or `lte` only;
@@ -24,9 +24,9 @@ for the two optional follow-ups as well, a tidy-up, and this closeout.
   - Closeout: ADR 0006 and this entry.
 - Verified: 424 tests pass (399 before, +25); `ruff check`, `pyright` and the wheel install test pass. Golden hashes from `main` for the shipped config, a design, a plan, the QC config, an acknowledgement and two manifests are unchanged and pinned in tests.
 - Open threads:
-  - **Merge `controller-resources` to `main`**: next move Steven's (review, then merge and push; CI runs on push). The branch is pushed to GitHub at closeout.
-  - **algae-sim repin**: waits on that merge. Then algae-sim repins and declares `resource_metrics` in `algae_sim/autolab/_convert.py`, optionally with acknowledgement `metadata` and `inoculation_reading`. Hand-over note: the side-session notes folder, `autolab-controller-resources.md`. algae-sim's own session does that work.
-- User actions: review and merge the branch (commands in the closeout reply).
+  - **Merged**: Steven said "merge and push all". `main` was fast-forwarded to the branch and pushed along with it, then the ADR was marked accepted and STATE updated. Next: check GitHub CI for that push (`gh run list --branch main --limit 1`).
+  - **algae-sim repin**: algae-sim repins and declares `resource_metrics` in `algae_sim/autolab/_convert.py`, optionally with acknowledgement `metadata` and `inoculation_reading`. Hand-over note: the side-session notes folder, `autolab-controller-resources.md`. algae-sim's own session does that work.
+- User actions: none beyond confirming CI passed.
 
 ## 2026-11-16 — External audit fixes: safe-state sweep, writer lock, mutants, seeds
 
