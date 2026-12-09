@@ -251,6 +251,10 @@ def _policy_for(replicate: CultureReplicate, policy: CulturePolicy) -> list[Vali
     previous = Decimal(0)
     for index, point in enumerate(points):
         offset = seconds(point.offset)
+        if index == 0 and offset == 0:
+            # The inoculation reading sits at the hold start. The next reading is
+            # still measured from the start, as when there is no t = 0 reading.
+            continue
         if offset - previous < seconds(policy.minimum_sampling_interval):
             issues.append(
                 _error(

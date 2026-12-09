@@ -22,13 +22,19 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from importlib.metadata import entry_points
-from typing import Literal, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 from uuid import UUID
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import (
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from autonomous_lab.culture.models import CultureControllerCapabilities
-from autonomous_lab.domain.base import DomainModel
+from autonomous_lab.domain.base import DomainModel, omit_fields
 from autonomous_lab.domain.identifiers import new_uuid, require_utc, utc_now
 from autonomous_lab.domain.quantities import QuantityValue
 from autonomous_lab.hardware.sensors.contracts import ReadOnlySensor
@@ -70,6 +76,11 @@ class SetpointAcknowledgement(DomainModel):
     rejection_code: str | None = None
     rejection_message: str | None = None
     acknowledged_at: datetime
+    #: Adapter-supplied facts about where and how this replicate was set up, kept in
+    #: the evidence, e.g. {"plate_id": "P3", "well": "B7"} for a randomised plate
+    #: map. Descriptive only: AutoLab does not act on it. Left out of the serialised
+    #: acknowledgement when empty, so existing acknowledgements keep their hash.
+    metadata: dict[str, str | int | float | bool] = Field(default_factory=dict)
 
     @field_validator("acknowledged_at")
     @classmethod
@@ -82,7 +93,14 @@ class SetpointAcknowledgement(DomainModel):
             raise ValueError("an accepted setpoint must report the applied values")
         if not self.accepted and self.rejection_code is None:
             raise ValueError("a rejected setpoint must give a rejection code")
+        if any(not key.strip() for key in self.metadata):
+            raise ValueError("acknowledgement metadata keys cannot be blank")
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_metadata(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        return data if self.metadata else omit_fields(data, "metadata")
 
 
 class EnvironmentTelemetry(DomainModel):

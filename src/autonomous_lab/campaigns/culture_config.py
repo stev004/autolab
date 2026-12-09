@@ -184,6 +184,10 @@ class CultureCampaignConfig(DomainModel):
                 QuantityValue(value=parameter.minimum, unit=parameter.unit).to(unit)
             else:
                 self.culture_design.fixed_setpoints[name].to(unit)
+        if self.culture_qc.checks_inoculum and not self.culture_design.inoculation_reading:
+            raise ValueError(
+                "culture_qc inoculum limits need culture_design.inoculation_reading: true"
+            )
         validate_grid_budget(self.parameter_space, self.optimization, self.campaign.max_experiments)
         reactors = len(self.culture_design.reactor_ids)
         batch_size = self.optimization.batch_size

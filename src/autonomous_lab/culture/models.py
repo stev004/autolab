@@ -20,19 +20,18 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import (
     Field,
-    SerializationInfo,
     SerializerFunctionWrapHandler,
     field_validator,
     model_serializer,
     model_validator,
 )
 
-from autonomous_lab.domain.base import DomainModel
+from autonomous_lab.domain.base import DomainModel, omit_fields
 from autonomous_lab.domain.identifiers import new_uuid, require_utc, utc_now
 from autonomous_lab.domain.metric_registry import METRIC_REGISTRY
 from autonomous_lab.domain.protocols import QuantityRange
@@ -61,6 +60,10 @@ RESOURCE_METRICS: dict[str, tuple[str, str]] = {
 
 #: The metric every culture produces regardless of the device's counters.
 OD_METRIC = "final_od750"
+
+#: Expected-measurement ID of the optional inoculation reading at the hold start.
+#: Scheduled readings are numbered from ``od-001``.
+INOCULATION_MEASUREMENT_ID = "od-000"
 
 #: Lower-case identifier: controlled-variable, resource and metric names.
 IDENTIFIER_PATTERN = r"^[a-z][a-z0-9_]*$"
@@ -123,7 +126,8 @@ class CultureDesign(DomainModel):
     and the optimiser learns from their mean.
 
     Schedule: either a regular ``sampling_interval`` (readings every interval and
-    at the end) or explicit ``sample_offsets`` (for example denser early on).
+    at the end) or explicit ``sample_offsets`` (for example denser early on), plus
+    an optional inoculation reading at the start (``inoculation_reading``).
     """
 
     schema_version: Literal["1"] = "1"
@@ -140,6 +144,17 @@ class CultureDesign(DomainModel):
     measurement_type: str = "optical_density"
     measurement_unit: str = "dimensionless"
     wavelength: QuantityValue = QuantityValue(value=Decimal(750), unit="nanometer")
+    #: Also read each reactor at the hold start (t = 0, ID ``od-000``): the
+    #: inoculum density, once every replicate's setpoints are applied. Its window is
+    #: ± ``sample_tolerance`` like any reading, and it counts towards completeness.
+    inoculation_reading: bool = False
+
+    @model_serializer(mode="wrap")
+    def _omit_defaults_added_later(self, handler: SerializerFunctionWrapHandler) -> Any:
+        # Left out while off, so existing designs (and the protocol and plan IDs
+        # derived from their hash) are unchanged.
+        data = handler(self)
+        return data if self.inoculation_reading else omit_fields(data, "inoculation_reading")
 
     @model_validator(mode="after")
     def _coherent_design(self) -> CultureDesign:
@@ -412,13 +427,9 @@ class CultureControllerCapabilities(DomainModel):
         return self
 
     @model_serializer(mode="wrap")
-    def _omit_empty_resource_metrics(
-        self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
-    ) -> dict[str, object]:
-        data: dict[str, object] = handler(self)
-        if not self.resource_metrics:
-            data.pop("resource_metrics", None)
-        return data
+    def _omit_empty_resource_metrics(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        return data if self.resource_metrics else omit_fields(data, "resource_metrics")
 
     def resource_metric_map(self) -> dict[str, tuple[str, str]]:
         """Counter -> (metric, unit) for every counter that produces a metric.
@@ -511,6 +522,32 @@ class CultureQCConfig(DomainModel):
     maximum_specific_growth_rate_per_hour: FiniteDecimal | None = Field(
         default=Decimal("0.5"), gt=0
     )
+    #: Accepted inoculum density at t = 0 (needs ``inoculation_reading``). A
+    #: replicate whose inoculation reading is missing or outside fails QC
+    #: (``inoculum_in_range``). Both ``None`` (the default) adds no check.
+    minimum_inoculum_od: FiniteDecimal | None = Field(default=None, ge=0)
+    maximum_inoculum_od: FiniteDecimal | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _inoculum_range(self) -> CultureQCConfig:
+        low, high = self.minimum_inoculum_od, self.maximum_inoculum_od
+        if low is not None and high is not None and low >= high:
+            raise ValueError("minimum_inoculum_od must be below maximum_inoculum_od")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_defaults_added_later(self, handler: SerializerFunctionWrapHandler) -> Any:
+        # Left out while unset, so existing QC configs keep their canonical hash.
+        unset = [
+            name
+            for name in ("minimum_inoculum_od", "maximum_inoculum_od")
+            if getattr(self, name) is None
+        ]
+        return omit_fields(handler(self), *unset)
+
+    @property
+    def checks_inoculum(self) -> bool:
+        return self.minimum_inoculum_od is not None or self.maximum_inoculum_od is not None
 
     def warmup_for(self, variable: str) -> QuantityValue:
         return self.tracking_warmups.get(variable, self.default_warmup)

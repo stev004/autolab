@@ -181,6 +181,8 @@ class ScriptedController:
     applied_temperature_override: QuantityValue | None = None
     power_kw: Decimal = Decimal("0.05")
     co2_g_per_hour: Decimal = Decimal("0.5")
+    #: reactor_id -> placement metadata returned with each accepted acknowledgement.
+    layout: dict[str, dict[str, str | int | float | bool]] = field(default_factory=dict)
     #: Extra consumption counters: name -> (amount per hour, unit), e.g. a dosed nutrient.
     extra_counters: dict[str, tuple[Decimal, str]] = field(default_factory=dict)
     setpoint_failure: ControllerError | None = None
@@ -256,6 +258,7 @@ class ScriptedController:
             accepted=True,
             applied=applied,
             acknowledged_at=self.clock.now(),
+            metadata=self.layout.get(command.reactor_id, {}),
         )
 
     async def read_telemetry(self, reactor_id: str) -> EnvironmentTelemetry:

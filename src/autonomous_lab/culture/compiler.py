@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from uuid import UUID
 
 from autonomous_lab.culture.models import (
@@ -82,10 +83,15 @@ def build_sampling_plan(
     """One plan entry per scheduled reading for one reactor.
 
     The schedule comes from ``CultureDesign.offsets_seconds``: a regular interval
-    that always includes the end point, or explicit offsets. There is no t=0
-    reading; an inoculation reading is a separate concern.
+    that always includes the end point, or explicit offsets, numbered from
+    ``od-001``. With ``inoculation_reading`` an ``od-000`` reading at t = 0 comes
+    first.
     """
 
+    offsets = design.offsets_seconds()
+    if design.inoculation_reading:
+        offsets = [Decimal(0), *offsets]
+    first = 0 if design.inoculation_reading else 1
     points = tuple(
         SamplePoint(
             expected_measurement_id=f"od-{index:03d}",
@@ -95,7 +101,7 @@ def build_sampling_plan(
             unit=design.measurement_unit,
             wavelength=design.wavelength,
         )
-        for index, offset in enumerate(design.offsets_seconds(), start=1)
+        for index, offset in enumerate(offsets, start=first)
     )
     # Deterministic plan ID so a recompiled plan hashes identically.
     plan_seed = canonical_sha256(

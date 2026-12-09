@@ -20,6 +20,7 @@ from pydantic import Field
 
 from autonomous_lab.culture.evidence import CultureRunEvidence, ReplicateEvidence
 from autonomous_lab.culture.models import (
+    INOCULATION_MEASUREMENT_ID,
     CultureQCConfig,
     interval_unit,
     seconds,
@@ -113,6 +114,8 @@ def evaluate_replicate_qc(
         _calibration_valid(run, reconciliation),
         _no_contamination_indicator(replicate, reconciliation, config),
         _growth_plausible(reconciliation, config),
+        # Only when an inoculum range is configured, so other reports are unchanged.
+        *((_inoculum_in_range(reconciliation, config),) if config.checks_inoculum else ()),
     )
     return CultureQCReport(
         reactor_id=replicate.reactor_id,
@@ -277,6 +280,39 @@ def _readings_complete(
         not_matched=not_matched,
         missing_fraction=str(fraction),
         final_reading_matched=entries[-1].status == "matched",
+    )
+
+
+def _inoculum_in_range(
+    reconciliation: TimeSeriesReconciliation, config: CultureQCConfig
+) -> CultureQCCheck:
+    """The t = 0 reading exists and the inoculum density lies in the configured range."""
+
+    entry = next(
+        (
+            item
+            for item in reconciliation.entries
+            if item.expected_measurement_id == INOCULATION_MEASUREMENT_ID
+        ),
+        None,
+    )
+    low, high = config.minimum_inoculum_od, config.maximum_inoculum_od
+    od = entry.measurement.raw_value if entry is not None and entry.measurement else None
+    in_range = (
+        od is not None
+        and entry is not None
+        and entry.status == "matched"
+        and (low is None or od >= low)
+        and (high is None or od <= high)
+    )
+    return _check(
+        "inoculum_in_range",
+        in_range,
+        "inoculum density within the configured range",
+        "inoculation reading missing or outside the configured range",
+        inoculum_od=None if od is None else str(od),
+        minimum=None if low is None else str(low),
+        maximum=None if high is None else str(high),
     )
 
 

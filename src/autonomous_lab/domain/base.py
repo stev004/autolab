@@ -1,5 +1,7 @@
 """Common configuration for immutable, strict domain values."""
 
+from typing import Any, cast
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -19,3 +21,18 @@ class DomainModel(BaseModel):
         validate_assignment=True,
     )
 
+
+def omit_fields(data: object, *names: str) -> Any:
+    """Drop ``names`` from a serialised model (for fields still at a default).
+
+    For use in a ``model_serializer(mode="wrap")``: a field added to a persisted
+    artifact after release is left out while it holds its default, so artifacts
+    written before it existed keep their canonical hash.
+    """
+
+    if isinstance(data, dict):
+        fields = cast(dict[str, Any], data)
+        for name in names:
+            fields.pop(name, None)
+        return fields
+    return data

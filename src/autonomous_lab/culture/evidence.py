@@ -54,6 +54,12 @@ class ReplicateEvidence(DomainModel):
     def accepted(self) -> bool:
         return self.acknowledgement is not None and self.acknowledgement.accepted
 
+    @property
+    def layout(self) -> dict[str, str | int | float | bool]:
+        """Where the adapter says it set this replicate up (its acknowledgement metadata)."""
+
+        return dict(self.acknowledgement.metadata) if self.acknowledgement is not None else {}
+
 
 class CultureRunEvidence(DomainModel):
     schema_version: Literal["3"] = "3"

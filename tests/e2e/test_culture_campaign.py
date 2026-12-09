@@ -339,6 +339,10 @@ def test_assay_and_culture_paths_refuse_each_others_campaigns(tmp_path: Path) ->
             },
             "not a valid controlled-variable name",
         ),
+        (
+            {"culture_qc": {"maximum_inoculum_od": 0.2}},
+            "need culture_design.inoculation_reading",
+        ),
     ],
 )
 def test_culture_config_rejects_unmeasurable_objectives_and_wrong_parameters(
@@ -816,6 +820,57 @@ def test_an_objective_the_controller_does_not_declare_is_refused_before_any_expe
         asyncio.run(service.run(campaign_id))
     assert _count(storage, ExperimentRecord) == 0
     assert service.status(campaign_id).state is CampaignState.READY
+
+
+def _records(storage: Storage) -> list[dict[str, Any]]:
+    """The content-addressed run records (complete evidence), in creation order."""
+
+    with storage.unit_of_work() as uow:
+        assert uow.session is not None
+        uris = list(uow.session.scalars(select(ArtifactRecord.uri)))
+    return [json.loads(Path(urlparse(uri).path).read_text(encoding="utf-8")) for uri in uris]
+
+
+def _inoculated_document(minimum: float, maximum: float) -> dict[str, Any]:
+    document = _document()
+    document["culture_design"]["inoculation_reading"] = True
+    document["culture_qc"] = {"minimum_inoculum_od": minimum, "maximum_inoculum_od": maximum}
+    return document
+
+
+def test_a_run_records_the_adapters_layout_and_an_inoculation_reading(tmp_path: Path) -> None:
+    """Plate-style evidence: where each replicate was placed, and its OD at t = 0."""
+
+    rig = ScriptedRig(controller_kwargs={"layout": {"reactor-1": {"plate_id": "P1", "well": "B7"}}})
+    storage, service = _service(tmp_path, rig)
+    document = _inoculated_document(0.05, 0.2)  # the scripted culture starts at OD 0.1
+    campaign_id = service.create(load_culture_campaign(_write(tmp_path, document)))
+    status = asyncio.run(service.run(campaign_id))
+
+    assert status.state is CampaignState.COMPLETED and status.valid_observation_count == 4
+    assert _count(storage, MeasurementRecord) == 4 * 5  # t = 0 plus 6, 12, 18, 24 h
+    for record in _records(storage):
+        (replicate,) = record["evidence"]["replicates"]
+        assert replicate["acknowledgement"]["metadata"] == {"plate_id": "P1", "well": "B7"}
+        first = record["reconciliations"][0]["entries"][0]
+        assert first["expected_measurement_id"] == "od-000" and first["status"] == "matched"
+        checks = {check["code"]: check for check in record["qc_report"]["replicates"][0]["checks"]}
+        assert checks["inoculum_in_range"]["passed"] is True
+        assert Decimal(checks["inoculum_in_range"]["details"]["inoculum_od"]) == Decimal("0.1")
+        assert Decimal(record["metrics"]["replicates"][0]["od_series"][0]["elapsed_hours"]) == 0
+
+
+def test_an_inoculum_outside_the_range_fails_qc(tmp_path: Path) -> None:
+    storage, service = _service(tmp_path, ScriptedRig())
+    document = _inoculated_document(0.3, 0.5)
+    campaign_id = service.create(load_culture_campaign(_write(tmp_path, document)))
+    status = asyncio.run(service.run(campaign_id))
+
+    assert status.qc_failed_count == 4 and status.valid_observation_count == 0
+    for record in _records(storage):
+        (replicate,) = record["qc_report"]["replicates"]
+        failed = [check["code"] for check in replicate["checks"] if not check["passed"]]
+        assert failed == ["inoculum_in_range"]
 
 
 _BENCHMARK_GRID = {
